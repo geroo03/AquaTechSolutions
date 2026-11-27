@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BookmarkPlus, Building2, Check, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { BellRing, BookmarkPlus, Building2, Check, ChevronLeft, ChevronRight, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { LogoMark, WhatsAppIcon } from '../components/Brand';
 import { Modal } from '../components/ui';
 import {
   KIND_LABEL, MATERIAL_UNITS, PRESETS, STATUSES, STATUS_LABEL, UNITS, WARRANTY_OPTIONS, kindOf,
   exportBackup, fileName, formatDate, formatMoney, formatNumber, importBackup, lineTotal, unitSingular,
   newBudget, newLine, nextNumber, parseNumber, totals, waNumber,
+  FOLLOW_UP_DAYS, daysWaiting, followUpText, monthKey, monthLabel, monthSummary, needsFollowUp, shiftMonth, withSentStamp,
   newCatalogItem, type Budget, type CatalogItem, type Issuer, type Kind, type Line, type Status,
 } from './model';
 import { buildPdf, loadPdfKit, type PdfKit } from './pdf';
@@ -118,7 +119,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
 
   /** Guarda en el historial apenas tiene algún dato cargado. */
   const commit = (next: Budget) => {
-    const stamped = { ...next, updatedAt: Date.now() };
+    const stamped = withSentStamp({ ...next, updatedAt: Date.now() });
     setBudget(stamped);
     if (!hasContent(stamped) && !budgets.some(b => b.id === stamped.id)) return;
     const list = budgets.some(b => b.id === stamped.id) ? budgets.map(b => (b.id === stamped.id ? stamped : b)) : [stamped, ...budgets];
@@ -202,7 +203,8 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
     window.scrollTo({ top: 0 });
   };
   const duplicate = (b: Budget) => {
-    const copy: Budget = { ...structuredClone(b), id: newBudget(0).id, number: nextNumber(budgets), date: newBudget(0).date, status: 'borrador', updatedAt: Date.now() };
+    const { sentAt: _sent, followedUpAt: _followed, ...rest } = structuredClone(b);
+    const copy: Budget = { ...rest, id: newBudget(0).id, number: nextNumber(budgets), date: newBudget(0).date, status: 'borrador', updatedAt: Date.now() };
     setBudgets([copy, ...budgets]);
     queueSave([copy]);
     open(copy);
@@ -219,12 +221,20 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
       flash('No se pudo borrar: revisá la conexión e intentá de nuevo.');
     });
   };
-  const setStatus = (b: Budget, status: Status) => {
-    const changed = { ...b, status, updatedAt: Date.now() };
-    setBudgets(budgets.map(x => (x.id === b.id ? changed : x)));
+  const replace = (changed: Budget) => {
+    setBudgets(budgets.map(x => (x.id === changed.id ? changed : x)));
     queueSave([changed]);
-    if (budget.id === b.id) setBudget(changed);
+    if (budget.id === changed.id) setBudget(changed);
   };
+  const setStatus = (b: Budget, status: Status) => replace(withSentStamp({ ...b, status, updatedAt: Date.now() }));
+  /** Abre el chat del cliente con un mensaje de seguimiento y reinicia la cuenta de días. */
+  const followUp = (b: Budget) => {
+    const number = waNumber(b.client.phone);
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(followUpText(b))}`, '_blank', 'noopener');
+    replace({ ...b, followedUpAt: Date.now(), updatedAt: Date.now() });
+    flash(number ? 'Se abrió el chat con el mensaje de seguimiento.' : 'Se abrió WhatsApp con el mensaje: elegí el contacto del cliente (no tiene un celular cargado).');
+  };
+  const pendingFollowUps = budgets.filter(b => needsFollowUp(b)).length;
 
   const onExport = () => download(new Blob([exportBackup(budgets, issuer)], { type: 'application/json' }), `presupuestos-aquatech-${newBudget(0).date}.json`);
   const onImport = async (file: File) => {
@@ -261,6 +271,12 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 h-10 px-4 rounded-full ring-1 ring-white/25 text-sm font-semibold hover:bg-white/10">
               <History size={16} aria-hidden="true" /> <span className="max-sm:sr-only">Historial</span> <span className="text-white/70">({budgets.length})</span>
+              {pendingFollowUps > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white text-ink px-2 py-0.5 text-xs font-bold" data-followups>
+                  <BellRing size={12} aria-hidden="true" />{pendingFollowUps}
+                  <span className="sr-only">{pendingFollowUps === 1 ? 'presupuesto para hacer seguimiento' : 'presupuestos para hacer seguimiento'}</span>
+                </span>
+              )}
             </button>
             <button type="button" onClick={startNew} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-white text-ink text-sm font-semibold hover:bg-mist">
               <Plus size={16} aria-hidden="true" /> <span className="max-sm:sr-only">Nuevo</span>
@@ -442,7 +458,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
 
       <Modal isOpen={historyOpen} onClose={() => setHistoryOpen(false)} label="Historial de presupuestos" maxWidth="max-w-3xl">
         <HistoryPanel budgets={budgets} currentId={budget.id} onOpen={open} onDuplicate={duplicate} onRemove={remove} onStatus={setStatus}
-          onNew={startNew} onExport={onExport} onImport={onImport} />
+          onFollowUp={followUp} onNew={startNew} onExport={onExport} onImport={onImport} />
       </Modal>
     </div>
   );
@@ -455,18 +471,22 @@ interface HistoryProps {
   onDuplicate: (b: Budget) => void;
   onRemove: (b: Budget) => void;
   onStatus: (b: Budget, s: Status) => void;
+  onFollowUp: (b: Budget) => void;
   onNew: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
 }
 
-function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onStatus, onNew, onExport, onImport }: HistoryProps) {
+type HistoryFilter = Status | 'todos' | 'seguimiento';
+
+function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onStatus, onFollowUp, onNew, onExport, onImport }: HistoryProps) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Status | 'todos'>('todos');
+  const followUps = budgets.filter(b => needsFollowUp(b)).length;
+  const [filter, setFilter] = useState<HistoryFilter>(() => (followUps ? 'seguimiento' : 'todos'));
   const fileInput = useRef<HTMLInputElement>(null);
   const q = query.trim().toLowerCase();
   const list = budgets
-    .filter(b => filter === 'todos' || b.status === filter)
+    .filter(b => filter === 'todos' || (filter === 'seguimiento' ? needsFollowUp(b) : b.status === filter))
     .filter(b => !q || `${b.client.name} ${b.client.address} ${b.client.phone} ${formatNumber(b.number)}`.toLowerCase().includes(q))
     .sort((a, b) => b.number - a.number);
   const accepted = budgets.filter(b => b.status === 'aceptado').reduce((s, b) => s + totals(b).total, 0);
@@ -479,6 +499,18 @@ function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onSta
         {accepted > 0 && <> · aceptados por {formatMoney(accepted)}</>}
       </p>
 
+      <MonthSummary budgets={budgets} />
+
+      {followUps > 0 && (
+        <p className="mt-4 flex items-start gap-2.5 rounded-2xl bg-ink text-white px-4 py-3 text-sm">
+          <BellRing size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            {followUps === 1 ? 'Hay 1 presupuesto enviado' : `Hay ${followUps} presupuestos enviados`} hace {FOLLOW_UP_DAYS} días o más sin respuesta.
+            Escribile al cliente con el botón <strong>Seguimiento</strong>; si ya te contestó, cambiá el estado.
+          </span>
+        </p>
+      )}
+
       <div className="mt-5 flex flex-col sm:flex-row gap-3">
         <label className="relative flex-1">
           <span className="sr-only">Buscar</span>
@@ -487,8 +519,9 @@ function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onSta
         </label>
         <label>
           <span className="sr-only">Filtrar por estado</span>
-          <select value={filter} onChange={e => setFilter(e.target.value as Status | 'todos')} className="w-full sm:w-auto rounded-full bg-paper ring-1 ring-line px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ink">
+          <select value={filter} onChange={e => setFilter(e.target.value as HistoryFilter)} className="w-full sm:w-auto rounded-full bg-paper ring-1 ring-line px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ink">
             <option value="todos">Todos los estados</option>
+            <option value="seguimiento">Para seguimiento ({followUps})</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </label>
@@ -508,8 +541,18 @@ function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onSta
                 <p className="text-xs font-semibold tracking-[0.15em] text-muted">N° {formatNumber(b.number)} · {formatDate(b.date)}{b.id === currentId ? ' · ABIERTO' : ''}</p>
                 <p className="mt-0.5 font-semibold text-ink truncate group-hover:underline">{b.client.name || 'Sin cliente'}{b.client.address && <span className="font-normal text-muted"> · {b.client.address}</span>}</p>
                 <p className="text-sm text-graphite">{formatMoney(totals(b).total)}</p>
+                {needsFollowUp(b) && (
+                  <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-ink" data-waiting>
+                    <BellRing size={13} aria-hidden="true" /> Sin respuesta hace {daysWaiting(b)} días
+                  </p>
+                )}
               </button>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {needsFollowUp(b) && (
+                  <button type="button" onClick={() => onFollowUp(b)} className={`${btnDark} h-9 px-3.5 text-sm`}>
+                    <WhatsAppIcon size={15} /> Seguimiento
+                  </button>
+                )}
                 <label>
                   <span className="sr-only">Estado del presupuesto {formatNumber(b.number)}</span>
                   <select value={b.status} onChange={e => onStatus(b, e.target.value as Status)} className="rounded-full bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ink">
@@ -534,6 +577,41 @@ function HistoryPanel({ budgets, currentId, onOpen, onDuplicate, onRemove, onSta
         </div>
       </div>
     </div>
+  );
+}
+
+/** Resumen del mes (por la fecha del presupuesto), con flechas para ver los meses anteriores. */
+function MonthSummary({ budgets }: { budgets: Budget[] }) {
+  const current = monthKey();
+  const [month, setMonth] = useState(current);
+  const s = monthSummary(budgets, month);
+  const stat = (label: string, value: string, sub?: string) => (
+    <div className="rounded-2xl bg-white ring-1 ring-line p-3.5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{label}</p>
+      <p className="mt-1 font-headline text-2xl font-bold text-ink leading-none">{value}</p>
+      {sub && <p className="mt-1.5 text-xs text-graphite">{sub}</p>}
+    </div>
+  );
+  return (
+    <section className="mt-5 rounded-3xl bg-paper p-4 sm:p-5" aria-labelledby="t-resumen">
+      <div className="flex items-center justify-between gap-3">
+        <h3 id="t-resumen" className="font-semibold text-ink">Resumen de {monthLabel(month)}</h3>
+        <div className="flex gap-1.5">
+          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="w-8 h-8 rounded-full bg-white ring-1 ring-line hover:bg-mist flex items-center justify-center" aria-label="Mes anterior"><ChevronLeft size={16} /></button>
+          <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= current} className="w-8 h-8 rounded-full bg-white ring-1 ring-line hover:bg-mist flex items-center justify-center disabled:opacity-40" aria-label="Mes siguiente"><ChevronRight size={16} /></button>
+        </div>
+      </div>
+      {s.made === 0 ? (
+        <p className="mt-3 text-sm text-graphite">No hay presupuestos con fecha de este mes.</p>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5" data-summary>
+          {stat('Hechos', String(s.made), s.made - s.sent ? `${s.made - s.sent} en borrador` : undefined)}
+          {stat('Enviados', String(s.sent), s.sent ? `por ${formatMoney(s.sentAmount)}` : undefined)}
+          {stat('Aceptados', String(s.accepted), s.accepted ? `por ${formatMoney(s.acceptedAmount)}` : undefined)}
+          {stat('Aceptación', s.rate === null ? '—' : `${s.rate}%`, s.waiting ? `${s.waiting} esperando respuesta` : s.rejected ? `${s.rejected} rechazados` : undefined)}
+        </div>
+      )}
+    </section>
   );
 }
 

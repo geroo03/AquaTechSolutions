@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import supabase from '../../src/presupuestos/supabase.json' with { type: 'json' };
 
 // Supabase simulado: la prueba no toca la base real.
-async function mockSupabase(page: Page) {
+async function mockSupabase(page: Page, budgets: object[] = []) {
   const saved: unknown[] = [];
   const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -17,7 +17,7 @@ async function mockSupabase(page: Page) {
       return route.fulfill({ json: { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'refresh', user } });
     }
     if (url.pathname.startsWith('/rest/v1/')) {
-      if (request.method() === 'GET') return route.fulfill({ json: [] });
+      if (request.method() === 'GET') return route.fulfill({ json: url.pathname.endsWith('/presupuestos') ? budgets.map(data => ({ data })) : [] });
       if (request.method() === 'POST') {
         saved.push(...[request.postDataJSON()].flat());
         return route.fulfill({ status: 201, json: [] });
@@ -109,6 +109,57 @@ test('panel de presupuestos: pide login, calcula, guarda en la nube y genera el 
   const chunks: Buffer[] = [];
   for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
   expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe('%PDF-');
+  expect(errors).toEqual([]);
+});
+
+test('historial: resumen del mes y seguimiento de presupuestos sin respuesta', async ({ page, context }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.clock.install({ time: new Date('2026-11-20T12:00:00-03:00') });
+  const line = (qty: string) => [{ id: 'l1', kind: 'mano', description: 'Impermeabilización con pintura', detail: '', qty, unit: 'm²', price: '10000' }];
+  const base = { client: { name: '', phone: '', address: '' }, discount: '', work: '', warranty: '10 años', validityDays: '30', notes: '', updatedAt: 1 };
+  const saved = await mockSupabase(page, [
+    { ...base, id: 'b-enviado', number: 10, date: '2026-11-05', status: 'enviado', client: { name: 'Ana Gómez', phone: '351 612-3456', address: 'Cerro' }, lines: line('100') },
+    { ...base, id: 'b-aceptado', number: 11, date: '2026-11-10', status: 'aceptado', sentAt: Date.parse('2026-11-10T12:00:00-03:00'), client: { name: 'Juan', phone: '', address: '' }, lines: line('50') },
+    { ...base, id: 'b-borrador', number: 12, date: '2026-11-12', status: 'borrador', client: { name: 'Pedro', phone: '', address: '' }, lines: line('20') },
+    { ...base, id: 'b-octubre', number: 9, date: '2026-10-20', status: 'aceptado', client: { name: 'Lía', phone: '', address: '' }, lines: line('30') },
+  ]);
+  await page.goto('/presupuestos/');
+  await page.getByLabel('Email').fill('martin@example.com');
+  await page.getByLabel('Contraseña').fill('clave-correcta');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  // El botón del historial avisa que hay un presupuesto para seguir
+  await expect(page.locator('[data-followups]')).toContainText('1');
+  await page.getByRole('button', { name: /Historial/ }).click();
+  const history = page.getByRole('dialog', { name: 'Historial de presupuestos' });
+
+  // Resumen de noviembre: 3 hechos (1 borrador), 2 enviados, 1 aceptado por $500.000, 50 %
+  const summary = history.locator('[data-summary]');
+  await expect(history.getByRole('heading', { name: /Resumen de noviembre 2026/ })).toBeVisible();
+  await expect(summary).toContainText('Hechos3');
+  await expect(summary).toContainText('1 en borrador');
+  await expect(summary).toContainText('Enviados2');
+  await expect(summary).toContainText('Aceptados1por $500.000');
+  await expect(summary).toContainText('Aceptación50%');
+  await history.getByRole('button', { name: 'Mes anterior' }).click();
+  await expect(summary).toContainText('Aceptados1por $300.000');
+  await history.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(history.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled();
+
+  // Arranca filtrado en los que necesitan seguimiento
+  await expect(history.locator('li')).toHaveCount(1);
+  await expect(history.locator('[data-waiting]')).toHaveText('Sin respuesta hace 15 días');
+  const popup = context.waitForEvent('page');
+  await history.getByRole('button', { name: 'Seguimiento' }).click();
+  const chat = new URL((await popup).url());
+  expect(chat.pathname).toBe('/5493516123456');
+  expect(chat.searchParams.get('text')).toContain('Hola Ana, ¿cómo estás? Te escribo por el presupuesto N° 0010');
+  expect(chat.searchParams.get('text')).toContain('$1.000.000');
+  // Después del seguimiento, la cuenta vuelve a cero
+  await expect(history.locator('[data-waiting]')).toHaveCount(0);
+  await expect(page.locator('[data-followups]')).toHaveCount(0);
+  await expect.poll(() => JSON.stringify(saved)).toContain('followedUpAt');
   expect(errors).toEqual([]);
 });
 

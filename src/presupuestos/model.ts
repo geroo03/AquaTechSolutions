@@ -35,6 +35,8 @@ export interface Budget {
   notes: string;
   status: Status;
   updatedAt: number;
+  sentAt?: number; // cuándo pasó a "enviado" (los viejos no lo tienen: se usa la fecha del presupuesto)
+  followedUpAt?: number; // último mensaje de seguimiento mandado desde el panel
 }
 
 export interface Issuer {
@@ -78,12 +80,15 @@ export const STATUS_LABEL: Record<Status, string> = { borrador: 'Borrador', envi
 /** Garantías por sistema confirmadas por Martín (ver WARRANTIES en mockData.ts) */
 export const WARRANTY_OPTIONS = ['10 años', '5 años', '2 años', '15 años', '20 años', '25 años', 'Sin garantía'];
 
-/** Trabajos y materiales frecuentes. Solo el precio de la promo está confirmado; el resto lo completa Martín. */
+/**
+ * Trabajos y materiales frecuentes. Los 4 primeros trabajos tienen los precios fijos de mano de obra
+ * (techos vírgenes, 27/11/2026; los mismos de src/data/promo.ts). El resto lo completa Martín.
+ */
 export const PRESETS: Record<Kind, { description: string; unit: Unit; price: string }[]> = { mano: [
-  { description: 'Impermeabilización (mano de obra)', unit: 'm²', price: '10000' },
-  { description: 'Membrana asfáltica con geotextil', unit: 'm²', price: '' },
-  { description: 'Membrana asfáltica con aluminio', unit: 'm²', price: '' },
-  { description: 'Pintura poliuretánica', unit: 'm²', price: '' },
+  { description: 'Impermeabilización con pintura', unit: 'm²', price: '10000' },
+  { description: 'Impermeabilización con pintura y geotextil', unit: 'm²', price: '15000' },
+  { description: 'Membrana asfáltica', unit: 'm²', price: '17000' },
+  { description: 'Membrana asfáltica con geotextil y pintura', unit: 'm²', price: '20000' },
   { description: 'Reparación de filtración', unit: 'global', price: '' },
   { description: 'Tratamiento de humedad de cimientos', unit: 'ml', price: '' },
   { description: 'Impermeabilización de tanque / pileta', unit: 'u', price: '' },
@@ -130,7 +135,7 @@ export const newBudget = (number: number): Budget => ({
   number,
   date: today(),
   client: { name: '', phone: '', address: '' },
-  lines: [newLine({ description: 'Impermeabilización (mano de obra)', unit: 'm²', price: '10000', kind: 'mano' })],
+  lines: [newLine({ ...PRESETS.mano[0], kind: 'mano' })],
   discount: '',
   work: '',
   warranty: '10 años',
@@ -210,6 +215,61 @@ export function waNumber(phone: string) {
 export const fileName = (budget: Budget) => {
   const name = budget.client.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
   return `Presupuesto-AquaTech-${formatNumber(budget.number)}${name ? `-${name}` : ''}.pdf`;
+};
+
+/** Al pasar a "enviado" se anota cuándo, para el seguimiento. */
+export const withSentStamp = (b: Budget): Budget =>
+  b.status === 'enviado' && !b.sentAt ? { ...b, sentAt: Date.now() } : b;
+
+/** Días sin respuesta a partir de los cuales el panel sugiere escribirle al cliente */
+export const FOLLOW_UP_DAYS = 5;
+const DAY = 86_400_000;
+const isoToTime = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d).getTime() : NaN;
+};
+
+/** Días desde el envío (o desde el último seguimiento) si el presupuesto sigue "enviado"; null si no corresponde. */
+export function daysWaiting(b: Budget, now = Date.now()): number | null {
+  if (b.status !== 'enviado') return null;
+  const since = Math.max(b.sentAt ?? isoToTime(b.date), b.followedUpAt ?? 0);
+  return Number.isFinite(since) ? Math.floor((now - since) / DAY) : null;
+}
+export const needsFollowUp = (b: Budget, now = Date.now()) => (daysWaiting(b, now) ?? -1) >= FOLLOW_UP_DAYS;
+
+export function followUpText(b: Budget) {
+  const first = b.client.name.trim().split(/\s+/)[0];
+  return `Hola${first ? ` ${first}` : ''}, ¿cómo estás? Te escribo por el presupuesto N° ${formatNumber(b.number)} de AquaTech Solutions que te pasé el ${formatDate(b.date)}${totals(b).total ? ` por ${formatMoney(totals(b).total)}` : ''}. ¿Pudiste verlo? Si tenés alguna duda o querés ajustar algo, avisame.`;
+}
+
+/** Resumen de un mes (por la fecha del presupuesto). Los borradores sin datos no cuentan. */
+export function monthSummary(budgets: Budget[], month: string /* AAAA-MM */) {
+  const inMonth = budgets.filter(b => b.date.startsWith(month) && (b.client.name.trim() || b.client.address.trim() || totals(b).total > 0));
+  const sent = inMonth.filter(b => b.status !== 'borrador');
+  const accepted = inMonth.filter(b => b.status === 'aceptado');
+  const sum = (list: Budget[]) => list.reduce((s, b) => s + totals(b).total, 0);
+  return {
+    made: inMonth.length,
+    sent: sent.length,
+    sentAmount: sum(sent),
+    accepted: accepted.length,
+    acceptedAmount: sum(accepted),
+    rejected: inMonth.filter(b => b.status === 'rechazado').length,
+    waiting: inMonth.filter(b => b.status === 'enviado').length,
+    /** Aceptados sobre los que ya tienen respuesta o fueron enviados */
+    rate: sent.length ? Math.round((accepted.length / sent.length) * 100) : null,
+  };
+}
+
+export const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+export const shiftMonth = (key: string, delta: number) => {
+  const [y, m] = key.split('-').map(Number);
+  return monthKey(new Date(y, m - 1 + delta, 1));
+};
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const monthLabel = (key: string) => {
+  const [y, m] = key.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
 };
 
 /** Próximo número correlativo */

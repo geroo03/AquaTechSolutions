@@ -44,9 +44,20 @@ Fuentes: "Datos para la web de AquaTech" (15/10/2026) y respuestas de Martín (1
 
 Para lo que no encaja en un sistema (tanques, piletas, cimientos): "garantía según el sistema, consultá".
 
-## Promo vigente
+## Precios de mano de obra
 
-**Promo de octubre 2026** (flyer de Martín, `Desktop/marketing.aquatech/Extras/aquatech-flyer-web.html`): precio de **mano de obra $10.000 por m²**, materiales no incluidos, "solo por este mes", para membrana asfáltica con aluminio flexible, membrana asfáltica con geotextil y pintura, y membrana líquida poliuretánica o acrílica. El 16/10/2026 Martín decidió **dejarla como estrategia de marketing** hasta pasar los precios definitivos: queda sin fecha de fin (`endsAt: null` en `src/data/promo.ts`), con "Por tiempo limitado" en lugar de "Solo por este mes".
+**Precios fijos desde el 27/11/2026** (mensaje de Martín a clientes, pasado por Sebastián), para **techos vírgenes**, solo mano de obra:
+
+| Sistema | Precio por m² |
+| --- | --- |
+| Pintura | $10.000 |
+| Pintura y geotextil | $15.000 |
+| Membranas asfálticas | $17.000 |
+| Membrana asfáltica con geotextil y pintura | $20.000 |
+
+Están en `src/data/promo.ts` (sección `#precios`, aviso en el hero y etiqueta "Desde" en Servicios) y como trabajos con precio en el panel (`PRESETS` de `src/presupuestos/model.ts`). Para techos que no son vírgenes no hay precio publicado: se presupuesta.
+
+Antes (octubre 2026) hubo una promo de mano de obra a $10.000 por m² para todos los sistemas (flyer de Martín, `Desktop/marketing.aquatech/Extras/aquatech-flyer-web.html`), que el 16/10 quedó sin fecha de fin hasta tener estos precios.
 
 ## Decisiones tomadas en la web (actualizadas al 17/10/2026)
 
@@ -76,7 +87,7 @@ Se revisaron las 42 publicaciones de Instagram y las 83 de Facebook. Las obras c
 - [ ] **Fotos originales de antes y después** (las mejores: Campo de Vuelo, La Cascada y las losas con agua estancada), mandadas como documento. Con eso se suman fotos a las tarjetas de Trabajos y se puede volver a poner el comparador.
 - [ ] Confirmar que **las personas que aparecen en las fotos de obra** están de acuerdo con salir en la web.
 - [ ] **Otros medios de pago** además de Mercado Pago (efectivo, transferencia), si quiere mostrarlos.
-- [ ] **Precios** definitivos por sistema, para después de la promo.
+- [x] **Precios** de mano de obra por sistema (techos vírgenes), cargados el 27/11/2026.
 - [x] **Dominio conectado**: https://aquatechsolutions.com.ar/, con HTTPS público verificado el 17/10/2026 (estado en CLAUDE.md).
 - [x] **Ficha de Google enlazada**: Sebastián compartió el enlace el 17/10/2026.
 - [x] **Enlace directo de reseñas generado y publicado** (17/10/2026).

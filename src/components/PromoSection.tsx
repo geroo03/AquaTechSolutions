@@ -21,7 +21,7 @@ export const PromoSection: React.FC = () => {
   if (!active) return null;
 
   return (
-    <section className="relative overflow-hidden py-20 lg:py-28 bg-silver-disc" id="promo" aria-label={PROMO.eyebrow}>
+    <section className="relative overflow-hidden py-20 lg:py-28 bg-silver-disc" id="precios" aria-label={PROMO.eyebrow}>
       <div className="relative max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
         <Reveal className="max-w-3xl">
           <Eyebrow>{PROMO.eyebrow}</Eyebrow>
@@ -78,7 +78,7 @@ export const PromoSection: React.FC = () => {
                 rel="noopener noreferrer"
                 className="group mt-7 w-full inline-flex items-center justify-center gap-2.5 py-3.5 rounded-full bg-ink text-white text-sm font-semibold hover:bg-graphite transition-colors"
               >
-                <WhatsAppIcon size={18} /> Quiero la promo
+                <WhatsAppIcon size={18} /> Pedir presupuesto
                 <ArrowUpRight size={15} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
               <div className="mt-5 inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">

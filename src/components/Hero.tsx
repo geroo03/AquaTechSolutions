@@ -86,11 +86,11 @@ export const Hero: React.FC<HeroProps> = ({ onOpenQuote }) => {
           </div>
         </div>
 
-        {/* Destacados: la promo de mano de obra y el plan para inmobiliarias, visibles al entrar */}
+        {/* Destacados: los precios de mano de obra y el plan para inmobiliarias, visibles al entrar */}
         <div className="lg:col-span-5 grid gap-4">
           {promoActive && (
             <a
-              href="#promo"
+              href="#precios"
               className="promo-shine promo-breathe group block p-6 sm:p-7 rounded-3xl bg-white text-ink shadow-[0_30px_60px_-30px_rgba(0,0,0,0.7)]"
             >
               <div className="relative z-10">
@@ -100,20 +100,21 @@ export const Hero: React.FC<HeroProps> = ({ onOpenQuote }) => {
                       <span className="absolute inset-0 rounded-full bg-white/70 animate-ping motion-reduce:animate-none" />
                       <span className="relative w-1.5 h-1.5 rounded-full bg-white" />
                     </span>
-                    Promo
+                    Precios
                   </span>
                   <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{PROMO.badge}</span>
                 </div>
                 <div className="mt-5 text-[13px] font-semibold uppercase tracking-[0.14em] text-graphite">{PROMO.priceLabel}</div>
                 <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-sm font-semibold text-muted">Desde</span>
                   <span className="font-headline text-5xl font-bold leading-none">{PROMO.items[0].price}</span>
                   <span className="text-sm font-semibold text-muted">{PROMO.items[0].unit}</span>
                 </div>
                 <p className="mt-3 text-[14px] text-graphite leading-snug">
-                  Membranas asfálticas con aluminio o geotextil y membrana líquida. Materiales no incluidos.
+                  Pintura, geotextil y membranas asfálticas, en techos vírgenes. Materiales no incluidos.
                 </p>
                 <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold">
-                  Ver la promo <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+                  Ver los precios <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
                 </span>
               </div>
             </a>

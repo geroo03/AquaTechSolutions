@@ -6,6 +6,7 @@ import DetailPage from './pages/DetailPage';
 import BusinessPage from './pages/BusinessPage';
 import { PAGES, pageForPath, type SitePage } from './routes';
 import { MAINTENANCE_PLAN } from './data/mantenimiento';
+import { PROMO, isPromoActive } from './data/promo';
 
 export const pages = PAGES;
 
@@ -72,6 +73,23 @@ export function jsonLd(site: Site, page: SitePage = PAGES[0]) {
         ...[...SERVICES.map((s) => s.title), SECONDARY_SERVICE.title].map((name) => ({
           '@type': 'Offer',
           itemOffered: { '@type': 'Service', name } as Record<string, unknown>,
+        })),
+        // Precios fijos de mano de obra por m² (techos vírgenes, sin materiales): src/data/promo.ts
+        ...(isPromoActive(Date.now()) ? PROMO.items : []).map((item) => ({
+          '@type': 'Offer',
+          itemOffered: {
+            '@type': 'Service',
+            name: `Impermeabilización: ${item.name.toLowerCase()} (mano de obra)`,
+            description: PROMO.note,
+          },
+          priceCurrency: 'ARS',
+          priceSpecification: {
+            '@type': 'UnitPriceSpecification',
+            price: item.amount,
+            priceCurrency: 'ARS',
+            unitCode: 'MTK',
+            unitText: 'm²',
+          },
         })),
         // Plan de Mantenimiento (contrato 1.0): sin precio, se ajusta por IPC
         {

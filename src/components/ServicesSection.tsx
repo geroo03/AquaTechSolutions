@@ -45,14 +45,14 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onSelectServic
                     </div>
                     {inPromo && (
                       <a
-                        href="#promo"
+                        href="#precios"
                         className="relative z-10 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-ink text-white text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-graphite transition-colors"
                       >
                         <span className="relative flex w-1.5 h-1.5">
                           <span className="absolute inset-0 rounded-full bg-white/70 animate-ping motion-reduce:animate-none" />
                           <span className="relative w-1.5 h-1.5 rounded-full bg-white" />
                         </span>
-                        Promo {PROMO.items[0].price}/m²
+                        Desde {PROMO.items[0].price}/m²
                       </a>
                     )}
                   </div>

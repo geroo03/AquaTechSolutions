@@ -81,6 +81,34 @@ test('el servicio abre su cotizador y las preguntas funcionan', async ({ page })
   await expect(faq).toHaveAttribute('open', '');
 });
 
+test('el cotizador de techos estima la mano de obra con los precios publicados', async ({ page }) => {
+  await page.goto('/servicios/impermeabilizacion-techos/');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+  await page.getByRole('button', { name: 'Armar mi consulta' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cotizador' });
+  await expect(dialog.getByText('- Trabajo: Techos', { exact: false })).toBeVisible();
+  // Sin sistema elegido no hay estimado
+  await expect(dialog.locator('[data-estimate]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: /^Membranas asfálticas/ }).click();
+  await expect(dialog.locator('[data-estimate]')).toHaveText('$1.360.000'); // 80 m² × $17.000
+  await expect(dialog.getByText('- Mano de obra estimada en la web: $1.360.000 (techo virgen, sin materiales)')).toBeVisible();
+  const send = dialog.getByRole('link', { name: 'Enviar consulta por WhatsApp' });
+  expect(decodeURIComponent((await send.getAttribute('href'))!)).toContain('- Sistema: Membranas asfálticas');
+  // Con una capa vieja no es techo virgen: no se estima
+  await dialog.getByText('Hay una membrana o capa vieja colocada').click();
+  await expect(dialog.locator('[data-estimate]')).toHaveCount(0);
+  await expect(dialog.getByText(/el precio se define al ver el techo/)).toBeVisible();
+  expect(decodeURIComponent((await send.getAttribute('href'))!)).not.toContain('estimada');
+});
+
+test('los precios de mano de obra están en los datos estructurados', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
+  const offers = data['@graph'][0].hasOfferCatalog.itemListElement.filter((o: { priceSpecification?: unknown }) => o.priceSpecification);
+  expect(offers.map((o: { priceSpecification: { price: number } }) => o.priceSpecification.price)).toEqual([10000, 15000, 17000, 20000]);
+  expect(offers[0].priceSpecification).toMatchObject({ priceCurrency: 'ARS', unitCode: 'MTK' });
+});
+
 for (const kind of ['Cotizador', 'Diagnóstico por fotos']) {
   test(`${kind}: el teclado queda dentro y vuelve al botón al cerrar`, async ({ page, isMobile }, info) => {
     await page.goto(kind === 'Cotizador' ? '/servicios/humedad-cimientos/' : '/');
