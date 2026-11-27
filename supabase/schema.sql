@@ -79,6 +79,12 @@ create policy "editar el propio" on public.catalogo for update to authenticated
 -- Sin acceso anónimo
 revoke all on public.presupuestos, public.emisor, public.catalogo from anon;
 
+-- Permisos para los usuarios logueados (RLS filtra lo de cada uno). Los proyectos nuevos de
+-- Supabase ya no los dan solos: sin esto todo responde "permission denied".
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.presupuestos, public.emisor, public.catalogo to authenticated;
+grant all on public.presupuestos, public.emisor, public.catalogo to service_role;
+
 -- Consulta mínima que GitHub Actions llama cada 3 días (supabase-activo.yml):
 -- el plan gratis pausa los proyectos sin actividad.
 create or replace function public.ping()
