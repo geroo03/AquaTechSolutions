@@ -593,9 +593,9 @@ function MonthSummary({ budgets }: { budgets: Budget[] }) {
     </div>
   );
   return (
-    <section className="mt-5 rounded-3xl bg-paper p-4 sm:p-5" aria-labelledby="t-resumen">
+    <section className="mt-5 rounded-3xl bg-paper p-4 sm:p-5" aria-labelledby="t-resumen-mes">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="t-resumen" className="font-semibold text-ink">Resumen de {monthLabel(month)}</h3>
+        <h3 id="t-resumen-mes" className="font-semibold text-ink">Resumen de {monthLabel(month)}</h3>
         <div className="flex gap-1.5">
           <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="w-8 h-8 rounded-full bg-white ring-1 ring-line hover:bg-mist flex items-center justify-center" aria-label="Mes anterior"><ChevronLeft size={16} /></button>
           <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= current} className="w-8 h-8 rounded-full bg-white ring-1 ring-line hover:bg-mist flex items-center justify-center disabled:opacity-40" aria-label="Mes siguiente"><ChevronRight size={16} /></button>
@@ -648,6 +648,8 @@ function AccountPanel({ email, onSignOut }: { email: string; onSignOut: () => Pr
       <p className="mt-1 text-sm text-muted break-all">{email}</p>
       <form onSubmit={submit} className="mt-6 grid gap-3.5">
         <h3 className="font-headline text-base font-bold">Cambiar contraseña</h3>
+        {/* Para que el gestor de contraseñas sepa a qué cuenta guardarle la nueva */}
+        <input type="email" name="username" value={email} autoComplete="username" readOnly hidden />
         <label className={labelText}>Contraseña nueva
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" className={field} />
         </label>
