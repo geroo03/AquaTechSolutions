@@ -131,6 +131,7 @@ presupuestos/index.html   panel interno de presupuestos (src/presupuestos/)
 - Textos en español rioplatense (vos, mandá, pedí).
 - Todo contacto sale por `waLink(texto)` de `ui.tsx` (número en `PHONE_NUMBER` de `mockData.ts`).
 - Modales: usar el componente `Modal` (contiene el foco, vuelve al botón de apertura, cierra con Esc / tocando afuera y bloquea el fondo). Los modales de `SiteLayout.tsx` se montan solo cuando están abiertos y se cargan con `lazy`.
+- Cinta **"Obras que nos eligieron"** (`WorksMarquee.tsx`, después del hero): los nombres de `WORKS` deslizándose con CSS puro (`.marquee` en `index.css`), se frena con el mouse y queda quieta con "reducir movimiento". Las cifras de Trabajos (+15.000 m², hasta 10 años) cuentan desde 0 al aparecer con `<CountUp>`, que pre-renderiza el valor final.
 - Animaciones de aparición: `<Reveal>` (sin librerías). Solo oculta contenido si `<html>` tiene la clase `js`, para que el HTML pre-renderizado se lea sin JavaScript. **El hero no lleva animación de entrada** (es el LCP en celular). La foto del hero es decorativa: **sin preload y con `fetchPriority="low"`** (precargarla retrasaba el texto, que es el LCP: el rendimiento en celular bajaba de 97 a 85).
 - Imágenes nuevas: en WebP, con `width`/`height`, y `loading="lazy"` si no están arriba de todo.
 - Rutas de archivos de `public/`: siempre relativas (`./images/...`). **No usar `import.meta.env.BASE_URL`**: en la build SSR vale `/` y el HTML pre-renderizado apunta a la raíz del dominio (en Pages da 404). En local no se nota porque `preview` sirve desde la raíz: verificar siempre en la URL publicada.
@@ -151,7 +152,7 @@ presupuestos/index.html   panel interno de presupuestos (src/presupuestos/)
 
 Antes de dar algo por terminado: `npm run lint && npm run build`, levantar `npm run preview` y sacar capturas en **1440×900 y 390×844** (Playwright con `channel: 'chrome'` funciona en esta Mac). Revisar: sin errores de consola (incluidos los de hidratación), sin scroll horizontal, sin texto cortado, imágenes cargando, modales y menú mobile, y que con JavaScript desactivado se vea todo el contenido. Con el scroll suave activo las capturas salen corridas: inyectar `html{scroll-behavior:auto}` antes de capturar.
 
-Referencia Lighthouse (oct 2026, build local): celular 96 / 100 / 100 / 100, escritorio 100 / 100 / 100 / 100 (rendimiento / accesibilidad / buenas prácticas / SEO). No empeorarlo.
+Referencia Lighthouse (27/11/2026, build local, Lighthouse 12.8): celular 93 / 100 / 100 / 100 (en oct 2026 daba 96; la baja es anterior a la cinta y las cifras animadas, medido con y sin ellas), escritorio 100 / 100 / 100 / 100 (rendimiento / accesibilidad / buenas prácticas / SEO). No empeorarlo.
 
 ## Historial
 

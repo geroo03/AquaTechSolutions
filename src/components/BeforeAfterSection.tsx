@@ -3,6 +3,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { WORKS, FOUNDED_YEAR, SQUARE_METERS, INSTAGRAM_URL } from '../data/mockData';
 import { InstagramIcon } from './Brand';
 import { Reveal, SectionHeader } from './ui';
+import { CountUp } from './CountUp';
 import { GREENVILLE_PATH } from '../routes';
 
 /**
@@ -11,10 +12,12 @@ import { GREENVILLE_PATH } from '../routes';
  * (está en el historial de git, componente ComparisonSlider).
  */
 export const BeforeAfterSection: React.FC = () => {
-  const stats = [
+  // Las cifras cuentan desde 0 al aparecer (CountUp); el año queda fijo
+  const squareMeters = Number(SQUARE_METERS.replace(/\D/g, ''));
+  const stats: [string, React.ReactNode, string][] = [
     ['Desde', String(FOUNDED_YEAR), 'Impermeabilizando en Córdoba'],
-    ['Trabajados', `+${SQUARE_METERS}`, 'De techos, terrazas y superficies'],
-    ['Garantía', 'Hasta 10 años', 'Según el sistema'],
+    ['Trabajados', <CountUp to={squareMeters} prefix="+" suffix=" m²" />, 'De techos, terrazas y superficies'],
+    ['Garantía', <>Hasta <CountUp to={10} suffix=" años" duration={900} /></>, 'Según el sistema'],
   ];
 
   return (

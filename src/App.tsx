@@ -1,6 +1,7 @@
 import { SiteLayout } from './components/SiteLayout';
 import { Hero } from './components/Hero';
 import { PromoSection } from './components/PromoSection';
+import { WorksMarquee } from './components/WorksMarquee';
 import { ServicesSection } from './components/ServicesSection';
 import { MaintenancePlanSection } from './components/MaintenancePlanSection';
 import { BeforeAfterSection } from './components/BeforeAfterSection';
@@ -17,6 +18,7 @@ export default function App() {
   return (
     <SiteLayout>{({ openQuote, openDiagnostic }) => <>
         <Hero onOpenQuote={() => openQuote()} />
+        <WorksMarquee />
         <PromoSection />
         <ServicesSection onSelectServiceForQuote={openQuote} />
         <MaintenancePlanSection />
