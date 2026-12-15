@@ -163,6 +163,41 @@ test('historial: resumen del mes y seguimiento de presupuestos sin respuesta', a
   expect(errors).toEqual([]);
 });
 
+test('medición del medidor de techos: el link arma un presupuesto nuevo con los sectores', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const saved = await mockSupabase(page);
+  const medicion = {
+    app: 'techoscan', v: 1,
+    cliente: { nombre: 'Ana Pérez', telefono: '351 555-1234', direccion: 'Caseros 100, Córdoba' },
+    trabajo: ['Sector 1 - Losa: membrana líquida'],
+    lineas: [
+      { tipo: 'mano', descripcion: 'Membrana líquida', detalle: 'Sector 1 - Losa', cantidad: 48.5, unidad: 'm²', precio: 10000 },
+      { tipo: 'mano', descripcion: 'Membrana líquida', detalle: 'Sector 2 - Alero', cantidad: 6, unidad: 'm²', precio: null },
+      { tipo: 'material', descripcion: 'Membrana 20 kg', cantidad: 3, unidad: 'u', precio: null },
+    ],
+    garantia: '5 años',
+    notas: 'Plazo: 3 días.',
+  };
+  const encoded = Buffer.from(JSON.stringify(medicion)).toString('base64url');
+  await page.goto(`/presupuestos/#medicion=${encoded}`);
+  await page.getByLabel('Email').fill('martin@example.com');
+  await page.getByLabel('Contraseña').fill('clave-correcta');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  await expect(page.getByText(/Se cargó la medición de Ana Pérez/)).toBeVisible();
+  await expect(page.getByLabel('Nombre y apellido')).toHaveValue('Ana Pérez');
+  const mano = page.locator('section[aria-labelledby="t-mano"]');
+  await expect(mano.getByLabel('Cantidad')).toHaveCount(2);
+  await expect(mano.getByLabel('Cantidad').first()).toHaveValue('48,5');
+  await expect(page.locator('section[aria-labelledby="t-material"]').getByLabel('Descripción')).toHaveValue('Membrana 20 kg');
+  await expect(page.locator('[data-total]')).toHaveText('$485.000');
+  await expect.poll(() => JSON.stringify(saved)).toContain('Ana P');
+  // La medición sale del link: recargar no la vuelve a importar
+  expect(new URL(page.url()).hash).toBe('');
+  expect(errors).toEqual([]);
+});
+
 test('base caída: el login avisa que es el servidor y no la conexión', async ({ page }) => {
   // Supabase pausado: el host no responde (como pasó en dic/2026).
   await page.route(`${supabase.url}/**`, route => route.abort('namenotresolved'));

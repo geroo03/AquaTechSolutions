@@ -11,6 +11,7 @@ import {
 } from './model';
 import { buildPdf, loadPdfKit, type PdfKit } from './pdf';
 import { BASE_CAIDA, changePassword, deleteBudgetRemote, motivoSinConexion, saveBudgetsRemote, saveCatalogRemote, saveIssuerRemote, signOut } from './cloud';
+import { clearPendingMedicion, pendingMedicion } from './medicion';
 
 const field = 'mt-1.5 w-full rounded-2xl bg-paper ring-1 ring-line px-4 py-3 text-[15px] text-ink placeholder:text-muted outline-none focus:ring-2 focus:ring-ink';
 const card = 'rounded-3xl bg-white ring-1 ring-line p-5 sm:p-7';
@@ -49,7 +50,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>(initialBudgets);
   const [issuer, setIssuer] = useState<Issuer>(initialIssuer);
-  const [budget, setBudget] = useState<Budget>(() => newBudget(nextNumber(initialBudgets)));
+  const [budget, setBudget] = useState<Budget>(() => pendingMedicion(nextNumber(initialBudgets)).budget ?? newBudget(nextNumber(initialBudgets)));
   const [kit, setKit] = useState<PdfKit | null>(null);
   const [kitError, setKitError] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -67,6 +68,19 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
 
   useEffect(() => {
     loadPdfKit().then(setKit, () => setKitError(true));
+  }, []);
+
+  // Medición que llega del medidor de techos: queda como presupuesto nuevo y se guarda.
+  useEffect(() => {
+    const { budget: imported, error } = pendingMedicion(nextNumber(initialBudgets));
+    if (imported) {
+      setBudgets(list => (list.some(b => b.id === imported.id) ? list : [imported, ...list]));
+      queueSave([imported]);
+      flash(`Se cargó la medición${imported.client.name ? ` de ${imported.client.name}` : ''}. Revisá los precios antes de mandarlo.`);
+    } else if (error) {
+      flash(error);
+    }
+    clearPendingMedicion();
   }, []);
 
   const flushSaves = async () => {
