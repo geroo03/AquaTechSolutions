@@ -10,7 +10,7 @@ import {
   newCatalogItem, type Budget, type CatalogItem, type Issuer, type Kind, type Line, type Status,
 } from './model';
 import { buildPdf, loadPdfKit, type PdfKit } from './pdf';
-import { changePassword, deleteBudgetRemote, saveBudgetsRemote, saveCatalogRemote, saveIssuerRemote, signOut } from './cloud';
+import { BASE_CAIDA, changePassword, deleteBudgetRemote, motivoSinConexion, saveBudgetsRemote, saveCatalogRemote, saveIssuerRemote, signOut } from './cloud';
 
 const field = 'mt-1.5 w-full rounded-2xl bg-paper ring-1 ring-line px-4 py-3 text-[15px] text-ink placeholder:text-muted outline-none focus:ring-2 focus:ring-ink';
 const card = 'rounded-3xl bg-white ring-1 ring-line p-5 sm:p-7';
@@ -57,6 +57,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
   const [issuerOpen, setIssuerOpen] = useState(() => !initialIssuer.address || !initialIssuer.cuit);
   const [notice, setNotice] = useState('');
   const [saveState, setSaveState] = useState<SaveState>('ok');
+  const [saveIssue, setSaveIssue] = useState<string | null>(null);
   const noticeTimer = useRef<number>(undefined);
   // Guardado en la nube con una pequeña espera: no se manda un pedido por cada tecla.
   const pending = useRef(new Map<string, Budget>());
@@ -85,12 +86,14 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
         catalogToSave && saveCatalogRemote(catalogToSave),
       ]);
       setSaveState(pending.current.size || pendingIssuer.current || pendingCatalog.current ? 'saving' : 'ok');
+      setSaveIssue(null);
     } catch {
       // Se vuelven a encolar (sin pisar cambios más nuevos) y se reintenta.
       budgetsToSave.forEach(b => { if (!pending.current.has(b.id)) pending.current.set(b.id, b); });
       if (issuerToSave && !pendingIssuer.current) pendingIssuer.current = issuerToSave;
       if (catalogToSave && !pendingCatalog.current) pendingCatalog.current = catalogToSave;
       setSaveState('error');
+      motivoSinConexion().then(m => setSaveIssue(m === BASE_CAIDA ? m : null));
       saveTimer.current = window.setTimeout(flushSaves, 8000);
     }
   };
@@ -295,7 +298,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
           <section className={card} aria-labelledby="t-presupuesto">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-5">
               <h2 id="t-presupuesto" className="font-headline text-xl font-bold">Presupuesto N° {formatNumber(budget.number)}</h2>
-              <SaveBadge state={saveState} saved={budgets.some(b => b.id === budget.id)} onRetry={flushSaves} />
+              <SaveBadge state={saveState} saved={budgets.some(b => b.id === budget.id)} issue={saveIssue} onRetry={flushSaves} />
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <label className={labelText}>Número
@@ -615,11 +618,11 @@ function MonthSummary({ budgets }: { budgets: Budget[] }) {
   );
 }
 
-function SaveBadge({ state, saved, onRetry }: { state: SaveState; saved: boolean; onRetry: () => void }) {
+function SaveBadge({ state, saved, issue, onRetry }: { state: SaveState; saved: boolean; issue: string | null; onRetry: () => void }) {
   if (state === 'error') {
     return (
-      <button type="button" onClick={onRetry} className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink underline underline-offset-2">
-        <CloudOff size={14} aria-hidden="true" /> Sin conexión: reintentar
+      <button type="button" onClick={onRetry} title={issue ?? undefined} className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink underline underline-offset-2">
+        <CloudOff size={14} aria-hidden="true" /> {issue ? 'Servidor sin respuesta: no cierres la página' : 'Sin conexión: reintentar'}
       </button>
     );
   }

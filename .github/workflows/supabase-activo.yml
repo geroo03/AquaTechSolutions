@@ -1,26 +1,78 @@
 name: Mantener activa la base de presupuestos
 
-# El plan gratis de Supabase pausa el proyecto tras 7 días sin actividad: una consulta cada 3 días lo evita.
+# El plan gratis de Supabase pausa el proyecto tras 7 días sin actividad. Una consulta diaria lo evita,
+# y si la base no responde se abre un issue (llega por mail) para enterarse el mismo día.
 on:
   schedule:
-    - cron: '17 12 */3 * *'
+    - cron: '17 12 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: supabase-activo
+  cancel-in-progress: false
+
 jobs:
   ping:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITULO: 'La base de presupuestos no responde'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           sparse-checkout: src/presupuestos/supabase.json
           sparse-checkout-cone-mode: false
+
       - name: Consultar la base
         run: |
           url=$(jq -r .url src/presupuestos/supabase.json)
           key=$(jq -r .publishableKey src/presupuestos/supabase.json)
-          curl -fsS --retry 3 -X POST "$url/rest/v1/rpc/ping" -H "apikey: $key" -H 'Content-Type: application/json' -d '{}'
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 20 -X POST "$url/rest/v1/rpc/ping" \
+            -H "apikey: $key" -H 'Content-Type: application/json' -d '{}'
+
+      # GitHub apaga las tareas programadas de un repo público tras 60 días sin commits.
+      # Volver a habilitarlas reinicia ese plazo (si ya están activas no cambia nada).
+      - name: Mantener habilitadas las tareas programadas
+        if: always()
+        run: |
+          for wf in supabase-activo.yml deploy.yml; do
+            gh api -X PUT "repos/$GH_REPO/actions/workflows/$wf/enable" || echo "No se pudo habilitar $wf"
+          done
+
+      - name: Avisar que la base no responde
+        if: failure()
+        run: |
+          run_url="${{ github.server_url }}/$GH_REPO/actions/runs/${{ github.run_id }}"
+          numero=$(gh issue list --state open --search "\"$TITULO\" in:title" --json number -q '.[0].number')
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body "Sigue sin responder ($(date -u +%F)). Corrida: $run_url"
+          else
+            gh issue create --title "$TITULO" --body "$(cat <<EOF
+          @geroo03 el panel de presupuestos no puede entrar a Supabase: el ping diario falló.
+
+          **Qué hacer**
+          1. Entrar a supabase.com con la cuenta nueva y abrir el proyecto \`aquatech-presupuestos\`.
+          2. Si dice *Paused*, tocar **Restore project** (los datos se guardan 90 días).
+          3. Correr este workflow a mano (*Run workflow*): si sale bien, este issue se cierra solo.
+
+          Corrida que falló: $run_url
+          EOF
+          )"
+          fi
+
+      - name: Cerrar el aviso si la base volvió
+        if: success()
+        run: |
+          for numero in $(gh issue list --state open --search "\"$TITULO\" in:title" --json number -q '.[].number'); do
+            gh issue close "$numero" --comment "La base volvió a responder ($(date -u +%F))."
+          done

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LoaderCircle, Lock } from 'lucide-react';
 import { LogoMark } from '../components/Brand';
-import { fetchAll, signIn, signOut, supabase, type Session } from './cloud';
+import { fetchAll, motivoSinConexion, signIn, signOut, supabase, type Session } from './cloud';
 import type { Budget, CatalogItem, Issuer } from './model';
 import BudgetApp from './BudgetApp';
 
@@ -11,7 +11,7 @@ type Data = { budgets: Budget[]; issuer: Issuer; catalog: CatalogItem[] };
 export default function Gate() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [data, setData] = useState<Data | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -22,9 +22,9 @@ export default function Gate() {
   const userId = session?.user.id;
   useEffect(() => {
     setData(null);
-    setLoadError(false);
+    setLoadError(null);
     if (!userId) return;
-    fetchAll().then(setData, () => setLoadError(true));
+    fetchAll().then(setData, async () => setLoadError(await motivoSinConexion()));
   }, [userId]);
 
   const ready = session === null || Boolean(data) || loadError;
@@ -38,7 +38,7 @@ export default function Gate() {
     <Screen>
       {loadError ? (
         <div className="text-center">
-          <p className="text-graphite">No se pudieron cargar los presupuestos. Revisá la conexión.</p>
+          <p role="alert" className="text-graphite">No se pudieron cargar los presupuestos. {loadError}</p>
           <div className="mt-5 flex justify-center gap-2">
             <button type="button" onClick={() => window.location.reload()} className="h-11 px-5 rounded-full bg-ink text-white text-sm font-semibold">Reintentar</button>
             <button type="button" onClick={() => signOut()} className="h-11 px-5 rounded-full ring-1 ring-line text-sm font-semibold">Cerrar sesión</button>

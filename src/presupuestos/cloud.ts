@@ -13,11 +13,30 @@ export const supabase = createClient(config.url, config.publishableKey, {
 
 export type { Session };
 
+/** Mensaje cuando la base no responde (p. ej. Supabase pausó el proyecto): no es la conexión del usuario. */
+export const BASE_CAIDA = 'El servidor de presupuestos no responde (no es tu conexión). Avisale a Sebastián para que lo reactive; tus presupuestos no se pierden.';
+
+/** ¿Responde Supabase? Distingue "sin internet" de "base pausada o caída". */
+export async function baseDisponible(): Promise<boolean> {
+  try {
+    const res = await fetch(`${config.url}/auth/v1/health`, { headers: { apikey: config.publishableKey }, cache: 'no-store' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Mensaje para un error de red: sin internet, o con internet pero la base caída. */
+export async function motivoSinConexion(): Promise<string> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'No hay conexión a internet. Revisá el wifi o los datos e intentá de nuevo.';
+  return (await baseDisponible()) ? 'No se pudo conectar. Intentá de nuevo en un momento.' : BASE_CAIDA;
+}
+
 export async function signIn(email: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
   if (!error) return null;
   if (error.status === 400) return 'El mail o la contraseña no son correctos.';
-  return 'No se pudo entrar. Revisá la conexión e intentá de nuevo.';
+  return motivoSinConexion();
 }
 
 export const signOut = () => supabase.auth.signOut();

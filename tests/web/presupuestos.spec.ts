@@ -163,6 +163,17 @@ test('historial: resumen del mes y seguimiento de presupuestos sin respuesta', a
   expect(errors).toEqual([]);
 });
 
+test('base caída: el login avisa que es el servidor y no la conexión', async ({ page }) => {
+  // Supabase pausado: el host no responde (como pasó en dic/2026).
+  await page.route(`${supabase.url}/**`, route => route.abort('namenotresolved'));
+  await page.goto('/presupuestos/');
+  await expect(page.getByRole('heading', { name: 'Ingresar' })).toBeVisible();
+  await page.getByLabel('Email').fill('martin@example.com');
+  await page.getByLabel('Contraseña').fill('clave-correcta');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('alert')).toContainText('El servidor de presupuestos no responde (no es tu conexión)');
+});
+
 test('robots.txt excluye el panel y el sitemap no lo lista', async ({ request }) => {
   expect(await (await request.get('/robots.txt')).text()).toContain('Disallow: /presupuestos/');
   expect(await (await request.get('/sitemap.xml')).text()).not.toContain('presupuestos');

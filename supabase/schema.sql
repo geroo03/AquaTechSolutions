@@ -85,14 +85,15 @@ grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete on public.presupuestos, public.emisor, public.catalogo to authenticated;
 grant all on public.presupuestos, public.emisor, public.catalogo to service_role;
 
--- Consulta mínima que GitHub Actions llama cada 3 días (supabase-activo.yml):
--- el plan gratis pausa los proyectos sin actividad.
+-- Consulta diaria de GitHub Actions (supabase-activo.yml): el plan gratis pausa los proyectos sin
+-- actividad. Lee una tabla real (no solo now()) para que cuente como uso de la base; devuelve solo la hora,
+-- así anon no ve nada de los datos.
 create or replace function public.ping()
 returns timestamptz
 language sql
 stable
-security invoker
+security definer
 set search_path = ''
-as $$ select now() $$;
+as $$ select now() from (select count(*) from public.presupuestos) as uso $$;
 revoke all on function public.ping() from public;
 grant execute on function public.ping() to anon, authenticated;
