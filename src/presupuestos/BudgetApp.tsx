@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BellRing, BookmarkPlus, Building2, Check, ChevronLeft, ChevronRight, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Ruler, Search, Trash2, Upload, X } from 'lucide-react';
+import { BellRing, BookmarkPlus, Building2, Check, ChevronLeft, ChevronRight, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Ruler, Search, Smartphone, Trash2, Upload, X } from 'lucide-react';
 import { LogoMark, WhatsAppIcon } from '../components/Brand';
 import { Modal } from '../components/ui';
 import {
@@ -15,6 +15,7 @@ import { clearPendingMedicion, pendingMedicion } from './medicion';
 import { applyMeasure, type Measure } from './medidor/calculo';
 import { aerialImage, planShapes } from './medidor/croquis';
 import { planImage } from './medidor/plano';
+import { canInstall, install, onInstallChange } from './pwa';
 
 const MedirTecho = lazy(() => import('./medidor/MedirTecho'));
 
@@ -65,6 +66,11 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
   const [accountOpen, setAccountOpen] = useState(false);
   const [issuerOpen, setIssuerOpen] = useState(() => !initialIssuer.address || !initialIssuer.cuit);
   const [notice, setNotice] = useState('');
+  // Aviso para instalar el panel como app (Chrome en Android y en la compu)
+  const [installable, setInstallable] = useState(canInstall);
+  const [installHidden, setInstallHidden] = useState(() => { try { return localStorage.getItem('aquatech-instalar-oculto') === '1'; } catch { return false; } });
+  useEffect(() => onInstallChange(() => setInstallable(canInstall())), []);
+  const hideInstall = () => { setInstallHidden(true); try { localStorage.setItem('aquatech-instalar-oculto', '1'); } catch { /* sin almacenamiento */ } };
   const [saveState, setSaveState] = useState<SaveState>('ok');
   const [saveIssue, setSaveIssue] = useState<string | null>(null);
   const noticeTimer = useRef<number>(undefined);
@@ -339,6 +345,17 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
           </div>
         </div>
       </header>
+
+      {installable && !installHidden && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4" data-instalar>
+          <div className="flex items-center gap-3 rounded-3xl bg-white ring-1 ring-line p-3 pl-4">
+            <Smartphone size={20} aria-hidden="true" className="shrink-0" />
+            <p className="text-sm flex-1 min-w-0"><span className="font-semibold">Instalá el panel como app</span><span className="text-muted"> y abrilo desde el ícono, sin entrar a la página.</span></p>
+            <button type="button" onClick={() => { void install(); }} className="h-9 px-4 rounded-full bg-ink text-white text-sm font-semibold shrink-0">Instalar</button>
+            <button type="button" onClick={hideInstall} className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-mist shrink-0" aria-label="No mostrar más"><X size={16} aria-hidden="true" /></button>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 sm:pt-10 grid lg:grid-cols-[1fr_340px] gap-5 lg:gap-8 items-start">
         <h1 className="sr-only">Panel de presupuestos de AquaTech</h1>

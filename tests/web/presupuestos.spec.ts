@@ -255,6 +255,33 @@ test('medir techo (opcional): dibujo + sector a mano, se carga en la mano de obr
   expect(errors).toEqual([]);
 });
 
+test('app instalable: manifest, service worker y aviso para instalar', async ({ page, request }) => {
+  const manifest = await (await request.get('/presupuestos/manifest.webmanifest')).json();
+  expect(manifest).toMatchObject({ start_url: './', scope: './', display: 'standalone' });
+  for (const icon of manifest.icons) expect((await request.get(`/presupuestos/${icon.src}`)).ok()).toBe(true);
+  expect((await request.get('/presupuestos/sw.js')).ok()).toBe(true);
+
+  await mockSupabase(page);
+  await page.goto('/presupuestos/');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
+  await page.getByLabel('Email').fill('martin@example.com');
+  await page.getByLabel('Contraseña').fill('clave-correcta');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByLabel('Nombre y apellido')).toBeVisible();
+  await expect(page.locator('[data-instalar]')).toHaveCount(0);
+  // Chrome avisa que se puede instalar: aparece el botón y abre el diálogo del sistema
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => { (window as unknown as { prompted: boolean }).prompted = true; },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    window.dispatchEvent(event);
+  });
+  await page.locator('[data-instalar]').getByRole('button', { name: 'Instalar' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
+  await expect(page.locator('[data-instalar]')).toHaveCount(0);
+});
+
 test('base caída: el login avisa que es el servidor y no la conexión', async ({ page }) => {
   // Supabase pausado: el host no responde (como pasó en dic/2026).
   await page.route(`${supabase.url}/**`, route => route.abort('namenotresolved'));
