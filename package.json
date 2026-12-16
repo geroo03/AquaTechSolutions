@@ -15,15 +15,21 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/montserrat": "^5.3.0",
+    "@geoman-io/leaflet-geoman-free": "2.20.9",
     "@supabase/supabase-js": "2.117.3",
+    "@turf/area": "7.5.1",
+    "@turf/length": "7.5.1",
     "jspdf": "^4.2.1",
+    "leaflet": "1.9.4",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "react-dom": "^19.0.1",
+    "react-leaflet": "5.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/leaflet": "1.9.23",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

@@ -5,6 +5,8 @@
 import { EMAIL, PHONE_DISPLAY } from '../data/mockData';
 
 /** Unidad libre: las de UNITS son sugerencias (en materiales se puede escribir cualquiera) */
+import type { Measure } from './medidor/calculo';
+
 export type Unit = string;
 /** Sección del presupuesto: mano de obra o materiales */
 export type Kind = 'mano' | 'material';
@@ -18,6 +20,7 @@ export interface Line {
   unit: Unit;
   price: string;
   kind?: Kind; // los presupuestos anteriores no lo tienen: son mano de obra
+  sector?: string; // la cargó el medidor de techos (id del sector): se reemplaza al volver a cargar la medición
 }
 
 export interface Budget {
@@ -37,6 +40,7 @@ export interface Budget {
   updatedAt: number;
   sentAt?: number; // cuándo pasó a "enviado" (los viejos no lo tienen: se usa la fecha del presupuesto)
   followedUpAt?: number; // último mensaje de seguimiento mandado desde el panel
+  measure?: Measure; // medición del techo (opcional): sectores dibujados o a mano
 }
 
 export interface Issuer {
@@ -105,7 +109,7 @@ export const PRESETS: Record<Kind, { description: string; unit: Unit; price: str
 
 export const DEFAULT_ISSUER: Issuer = { address: '', cuit: '', phone: PHONE_DISPLAY, email: EMAIL, web: 'aquatechsolutions.com.ar' };
 
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 /**
  * Ordena la unidad que se escribió a mano antes del selector: saca números ("baldes 2" → baldes,

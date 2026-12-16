@@ -29,3 +29,9 @@ test('los orígenes de conexión extra se validan y se agregan a connect-src', (
   assert.throws(() => secureHtml('<meta charset="UTF-8">', ["https://x.supabase.co; script-src *"]), /Origen de conexión inválido/);
   assert.throws(() => secureHtml('<meta charset="UTF-8">', ['http://x.supabase.co']), /Origen de conexión inválido/);
 });
+
+test('los orígenes de imagen extra se validan y se agregan a img-src', () => {
+  const html = secureHtml('<meta charset="UTF-8">', [], ['https://idecor-tiles.mapascordoba.gob.ar']);
+  assert.match(html, /img-src &#39;self&#39; data: https:\/\/idecor-tiles\.mapascordoba\.gob\.ar;/);
+  assert.throws(() => secureHtml('<meta charset="UTF-8">', [], ['https://x.gob.ar; script-src *']), /Origen de imagen inválido/);
+});

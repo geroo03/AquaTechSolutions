@@ -198,6 +198,63 @@ test('medición del medidor de techos: el link arma un presupuesto nuevo con los
   expect(errors).toEqual([]);
 });
 
+test('medir techo (opcional): dibujo + sector a mano, se carga en la mano de obra y suma el plano al PDF', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const saved = await mockSupabase(page);
+  // Buscador de direcciones simulado (Georef): dos localidades con la misma calle
+  await page.route('https://apis.datos.gob.ar/**', route => route.fulfill({ json: { direcciones: [
+    { nomenclatura: 'CASEROS 1191, Río Cuarto, Córdoba', ubicacion: { lat: -33.1228, lon: -64.3341 }, localidad_censal: { nombre: 'Río Cuarto' } },
+    { nomenclatura: 'CASEROS 1191, Capital, Córdoba', ubicacion: { lat: -31.4134, lon: -64.2010 }, localidad_censal: { nombre: 'Córdoba' } },
+  ] } }));
+  await page.goto('/presupuestos/');
+  await page.getByLabel('Email').fill('martin@example.com');
+  await page.getByLabel('Contraseña').fill('clave-correcta');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByLabel('Nombre y apellido').fill('Cliente Techo');
+
+  await page.getByRole('button', { name: /Medir techo/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Medir techo' });
+  await dialog.getByLabel('Dirección de la obra').fill('Caseros 1191');
+  await dialog.getByRole('button', { name: 'Buscar dirección' }).click();
+  await dialog.getByRole('button', { name: 'CASEROS 1191, Córdoba' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Centrado en CASEROS 1191, Córdoba');
+
+  // Dibujo: 4 esquinas y cerrar
+  await dialog.getByRole('button', { name: 'Dibujar sector' }).click();
+  const map = dialog.locator('[data-medidor-mapa]');
+  const box = (await map.boundingBox())!;
+  for (const [fx, fy] of [[0.35, 0.35], [0.65, 0.35], [0.65, 0.65], [0.35, 0.65]]) await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+  await dialog.getByRole('button', { name: 'Cerrar figura' }).click();
+  await expect(dialog.locator('[data-sector="1"]')).toContainText('Dibujado en el mapa');
+
+  // Sector a mano: 10 × 5 losa con parapeto en todo el borde (30 m × 0,3 m de babeta)
+  await dialog.getByRole('button', { name: 'Largo × ancho' }).click();
+  await dialog.getByRole('button', { name: 'Agregar sector a mano' }).click();
+  const second = dialog.locator('[data-sector="2"]');
+  await second.getByRole('textbox', { name: 'Largo', exact: true }).fill('10');
+  await second.getByRole('textbox', { name: 'Ancho', exact: true }).fill('5');
+  // (50 / cos 2° + 30 × 0,3) × 1,2 = 70,84 → 71 m²
+  await expect(second).toContainText('= 71 m²');
+  await dialog.getByRole('button', { name: /al presupuesto/ }).click();
+
+  const mano = page.locator('section[aria-labelledby="t-mano"]');
+  await expect(mano.getByLabel('Cantidad')).toHaveCount(2);
+  await expect(mano.getByLabel('Cantidad').nth(1)).toHaveValue('71');
+  await expect(mano.getByLabel(/^Detalle/).nth(1)).toHaveValue('Sector 2');
+  await expect(page.locator('[data-plano]')).toBeVisible();
+  await expect.poll(() => JSON.stringify(saved)).toContain('"measure"');
+
+  // Sin medir sigue igual: un presupuesto nuevo no tiene plano
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^(PDF|Descargar PDF)$/ }).click();
+  const chunks: Buffer[] = [];
+  for await (const chunk of await (await download).createReadStream()) chunks.push(chunk as Buffer);
+  const pdf = Buffer.concat(chunks).toString('latin1');
+  expect(pdf).toMatch(/\/Type \/Pages[^>]*\/Count 2/);
+  expect(errors).toEqual([]);
+});
+
 test('base caída: el login avisa que es el servidor y no la conexión', async ({ page }) => {
   // Supabase pausado: el host no responde (como pasó en dic/2026).
   await page.route(`${supabase.url}/**`, route => route.abort('namenotresolved'));

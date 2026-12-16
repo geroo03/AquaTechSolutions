@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BellRing, BookmarkPlus, Building2, Check, ChevronLeft, ChevronRight, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { BellRing, BookmarkPlus, Building2, Check, ChevronLeft, ChevronRight, CircleUser, ListChecks, Cloud, CloudOff, Copy, Download, Eye, FileText, FolderOpen, History, LoaderCircle, Plus, Ruler, Search, Trash2, Upload, X } from 'lucide-react';
 import { LogoMark, WhatsAppIcon } from '../components/Brand';
 import { Modal } from '../components/ui';
 import {
@@ -12,6 +12,11 @@ import {
 import { buildPdf, loadPdfKit, type PdfKit } from './pdf';
 import { BASE_CAIDA, changePassword, deleteBudgetRemote, motivoSinConexion, saveBudgetsRemote, saveCatalogRemote, saveIssuerRemote, signOut } from './cloud';
 import { clearPendingMedicion, pendingMedicion } from './medicion';
+import { applyMeasure, type Measure } from './medidor/calculo';
+import { aerialImage, planShapes } from './medidor/croquis';
+import { planImage } from './medidor/plano';
+
+const MedirTecho = lazy(() => import('./medidor/MedirTecho'));
 
 const field = 'mt-1.5 w-full rounded-2xl bg-paper ring-1 ring-line px-4 py-3 text-[15px] text-ink placeholder:text-muted outline-none focus:ring-2 focus:ring-ink';
 const card = 'rounded-3xl bg-white ring-1 ring-line p-5 sm:p-7';
@@ -48,6 +53,9 @@ interface Props {
 export default function BudgetApp({ email, initialBudgets, initialIssuer, initialCatalog }: Props) {
   const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [measureOpen, setMeasureOpen] = useState(false);
+  const [aerial, setAerial] = useState<Awaited<ReturnType<typeof aerialImage>>>(null);
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof planImage>>>(null);
   const [budgets, setBudgets] = useState<Budget[]>(initialBudgets);
   const [issuer, setIssuer] = useState<Issuer>(initialIssuer);
   const [budget, setBudget] = useState<Budget>(() => pendingMedicion(nextNumber(initialBudgets)).budget ?? newBudget(nextNumber(initialBudgets)));
@@ -69,6 +77,33 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
   useEffect(() => {
     loadPdfKit().then(setKit, () => setKitError(true));
   }, []);
+
+  // Foto aérea del techo para el plano y el PDF: se rearma (con una espera) cuando cambia la medición.
+  const shapes = useMemo(() => (budget.measure ? planShapes(budget.measure) : []), [budget.measure]);
+  const aerialKey = JSON.stringify(budget.measure?.sectors.map(s => [s.polygon, s.included]) ?? []);
+  useEffect(() => {
+    setAerial(null);
+    if (!budget.measure || !shapes.some(s => s.drawn) || measureOpen) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      aerialImage(budget.measure!).then(img => { if (alive) setAerial(img); }, () => {});
+    }, 600);
+    return () => { alive = false; window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aerialKey, measureOpen]);
+
+  // Plano con rótulo (cliente, dirección, número, fecha): se redibuja al cambiar la medición o esos datos.
+  const planKey = JSON.stringify([budget.measure ?? null, budget.client.name, budget.client.address, budget.number, budget.date]);
+  useEffect(() => {
+    if (!budget.measure || !shapes.length) { setPlan(null); return; }
+    let alive = true;
+    const t = window.setTimeout(() => {
+      planImage(budget.measure!, { client: budget.client.name, address: budget.client.address, number: formatNumber(budget.number), date: formatDate(budget.date) })
+        .then(img => { if (alive) setPlan(img); }, () => {});
+    }, 250);
+    return () => { alive = false; window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planKey]);
 
   // Medición que llega del medidor de techos: queda como presupuesto nuevo y se guarda.
   useEffect(() => {
@@ -174,7 +209,7 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
   const sum = useMemo(() => totals(budget), [budget]);
   const missingIssuer = !issuer.address.trim() || !issuer.cuit.trim();
 
-  const makePdf = () => (kit ? buildPdf(kit, budget, issuer) : null);
+  const makePdf = () => (kit ? buildPdf(kit, budget, issuer, aerial, plan) : null);
 
   const onDownload = () => {
     const blob = makePdf();
@@ -345,14 +380,30 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
             </div>
           </section>
 
-          {(['mano', 'material'] as Kind[]).map(kind => (
-            <LinesSection key={kind} kind={kind} lines={budget.lines.filter(l => kindOf(l) === kind)}
+          {(['mano', 'material'] as Kind[]).map(kind => (<Fragment key={kind}>
+            <LinesSection kind={kind} lines={budget.lines.filter(l => kindOf(l) === kind)}
               catalog={catalog} onOpenCatalog={() => setCatalogOpen(true)} onSaveToCatalog={saveToCatalog}
+              onMeasure={kind === 'mano' ? () => setMeasureOpen(true) : undefined} measured={Boolean(budget.measure?.sectors.length)}
               legacyUnpriced={kind === 'material' && Boolean(budget.materialsUnpriced)} onClearLegacy={() => set('materialsUnpriced', false)}
               onChange={setLine}
               onAdd={() => commit({ ...budget, lines: [...budget.lines, newLine({ kind, unit: kind === 'mano' ? 'm²' : 'u' })] })}
               onRemove={id => commit({ ...budget, lines: budget.lines.filter(l => l.id !== id) })} />
-          ))}
+            {kind === 'mano' && shapes.length > 0 && (
+              <section className={card} aria-labelledby="t-plano">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <h2 id="t-plano" className="font-headline text-xl font-bold">Plano del techo</h2>
+                  <button type="button" onClick={() => setMeasureOpen(true)} className="text-sm font-semibold underline underline-offset-2">Editar medición</button>
+                </div>
+                <p className="mt-1 text-sm text-muted">Aproximado, con la medida de cada lado. Sale igual en el PDF, en la última página.</p>
+                <div className="mt-4 grid gap-4">
+                  {plan
+                    ? <img data-plano src={plan.image} width={plan.width} height={plan.height} alt="Plano aproximado del techo con las medidas de cada lado" className="w-full h-auto rounded-2xl ring-1 ring-line" />
+                    : <div data-plano className="aspect-[3/2] w-full rounded-2xl bg-paper ring-1 ring-line" aria-hidden="true" />}
+                  {aerial && <img src={aerial.image} alt="Foto aérea con los sectores marcados" className="w-full h-auto rounded-2xl ring-1 ring-line sm:mx-auto sm:max-w-2xl" />}
+                </div>
+              </section>
+            )}
+          </Fragment>))}
 
           {/* Detalle y condiciones */}
           <section className={card} aria-labelledby="t-condiciones">
@@ -465,6 +516,18 @@ export default function BudgetApp({ email, initialBudgets, initialIssuer, initia
         </div>
       )}
 
+      <Modal isOpen={measureOpen} onClose={() => setMeasureOpen(false)} label="Medir techo" maxWidth="max-w-3xl">
+        <Suspense fallback={<p className="p-7 flex items-center gap-2 text-muted"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> Cargando…</p>}>
+          <MedirTecho key={budget.id} initial={budget.measure} address={budget.client.address}
+            onChange={(m: Measure) => commit({ ...budget, measure: m })}
+            onApply={(m: Measure) => {
+              commit(applyMeasure(budget, m));
+              setMeasureOpen(false);
+              flash('Medición cargada en la mano de obra. Revisá los precios.');
+            }}
+            onClose={() => setMeasureOpen(false)} />
+        </Suspense>
+      </Modal>
       <Modal isOpen={catalogOpen} onClose={() => setCatalogOpen(false)} label="Mis materiales" maxWidth="max-w-3xl">
         <CatalogPanel items={catalog} onChange={updateCatalog} onClose={() => setCatalogOpen(false)} onAddToBudget={addFromCatalog} />
       </Modal>
@@ -692,10 +755,13 @@ interface LinesProps {
   onChange: (id: string, patch: Partial<Line>) => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
+  /** Solo en mano de obra: abre el medidor de techos (opcional) */
+  onMeasure?: () => void;
+  measured?: boolean;
 }
 
 /** Una sección del presupuesto: mano de obra o materiales, con su subtotal. */
-function LinesSection({ kind, lines, catalog, onOpenCatalog, onSaveToCatalog, legacyUnpriced, onClearLegacy, onChange, onAdd, onRemove }: LinesProps) {
+function LinesSection({ kind, lines, catalog, onOpenCatalog, onSaveToCatalog, legacyUnpriced, onClearLegacy, onChange, onAdd, onRemove, onMeasure, measured }: LinesProps) {
   const labor = kind === 'mano';
   const title = KIND_LABEL[kind];
   const listId = `frecuentes-${kind}`;
@@ -788,6 +854,11 @@ function LinesSection({ kind, lines, catalog, onOpenCatalog, onSaveToCatalog, le
         <button type="button" onClick={onAdd} className={`${btnLight} h-11 px-5 text-sm`}>
           <Plus size={16} aria-hidden="true" /> Agregar {item}
         </button>
+        {onMeasure && (
+          <button type="button" onClick={onMeasure} className={`${btnLight} h-11 px-5 text-sm`}>
+            <Ruler size={16} aria-hidden="true" /> {measured ? 'Ver medición' : 'Medir techo'} <span className="text-muted font-normal">(opcional)</span>
+          </button>
+        )}
         {!labor && (
           <button type="button" onClick={onOpenCatalog} className={`${btnLight} h-11 px-5 text-sm`}>
             <ListChecks size={16} aria-hidden="true" /> Mis materiales <span className="text-muted">({suggestions.length})</span>

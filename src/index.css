@@ -307,3 +307,13 @@ input[type='range'] {
 @media (prefers-reduced-motion: reduce) {
   .roof-scene { transition: none; }
 }
+
+/* Medidor de techos (panel): número de cada sector sobre el mapa */
+.medidor-tooltip.leaflet-tooltip { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.medidor-tooltip.leaflet-tooltip::before { display: none; }
+.medidor-etiqueta {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 9999px;
+  background: #0b0b0c; color: #fff; font: 700 14px/1 Inter, sans-serif; border: 2px solid #fff;
+}
+.medidor-etiqueta--fuera { background: #fff; color: #0b0b0c; border-color: #0b0b0c; }

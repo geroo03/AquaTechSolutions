@@ -9,6 +9,9 @@ import {
   KIND_LABEL, addDays, isToQuote, formatDate, formatMoney, formatNumber, formatQty, kindOf, lineTotal, parseNumber, totals, unitSingular,
   type Budget, type Issuer, type Kind,
 } from './model';
+import { sectorQuoteM2, realArea, babetaArea } from './medidor/calculo';
+import { planShapes, type PlanShape } from './medidor/croquis';
+import type { PlanImage } from './medidor/plano';
 
 export interface PdfKit {
   JsPDF: typeof JsPDF;
@@ -57,7 +60,10 @@ const H = 297;
 const M = 16; // margen
 const BOTTOM = 268; // debajo va el pie
 
-export function buildPdf(kit: PdfKit, budget: Budget, issuer: Issuer): Blob {
+/** Foto aérea ya armada (canvas) para la página del plano. */
+export interface AerialPhoto { image: string; width: number; height: number; attribution: string }
+
+export function buildPdf(kit: PdfKit, budget: Budget, issuer: Issuer, aerial?: AerialPhoto | null, plan?: PlanImage | null): Blob {
   const doc = new kit.JsPDF({ unit: 'mm', format: 'a4', compress: true });
   const number = formatNumber(budget.number);
   const sum = totals(budget);
@@ -345,6 +351,69 @@ export function buildPdf(kit: PdfKit, budget: Budget, issuer: Issuer): Blob {
   font(8, 'normal', MUTED);
   doc.text('Firma y aclaración del cliente', M, y + 4.5);
   doc.text('Fecha de aceptación', W - M - 60, y + 4.5);
+
+  // ── Anexo: plano del techo (solo si se midió) ──
+  const shapes: PlanShape[] = budget.measure ? planShapes(budget.measure) : [];
+  if (budget.measure && shapes.length) {
+    const measure = budget.measure;
+    y = newPage();
+    font(15, 'bold');
+    doc.text('Plano del techo', M, y + 2);
+    font(8.5, 'normal', MUTED);
+    doc.text(clean(`Aproximado, sobre foto aérea o medidas tomadas en obra. Se verifica al empezar el trabajo.${budget.client.address ? `  ·  ${budget.client.address}` : ''}`), M, y + 8, { maxWidth: W - 2 * M });
+    y += 14;
+
+    // Plano (imagen en alta resolución, la misma que se ve en el panel)
+    const boxW = W - 2 * M;
+    if (plan) {
+      const ph = boxW * (plan.height / plan.width);
+      doc.addImage(plan.image, 'PNG', M, y, boxW, ph, undefined, 'FAST');
+      y += ph + 8;
+    }
+
+    // Tabla de sectores
+    ensure(14);
+    const cols = [M, M + 56, M + 86, M + 118];
+    label('SECTOR', cols[0], y); label('TECHO', cols[1], y); label('INCLINACIÓN', cols[2], y); label('BABETA', cols[3], y); label('A PRESUPUESTAR', W - M, y, MUTED, 'right');
+    y += 2.5;
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.3);
+    doc.line(M, y, W - M, y);
+    y += 4.6;
+    for (const sh of shapes) {
+      ensure(6);
+      const sct = sh.sector;
+      const fmt = (n: number) => `${n.toLocaleString('es-AR', { maximumFractionDigits: 1 })} m²`;
+      font(8.5, 'bold');
+      doc.text(clean(`${sh.n}. ${sct.name}`).slice(0, 34), cols[0], y);
+      font(8.5, 'normal', GRAPHITE);
+      doc.text(fmt(realArea(sct)), cols[1], y);
+      doc.text(`${sct.slope}°`, cols[2], y);
+      doc.text(fmt(babetaArea(sct)), cols[3], y);
+      font(8.5, 'bold', sct.included ? INK : MUTED);
+      const q = sectorQuoteM2(sct, measure.margin);
+      doc.text(sct.included ? (q !== null ? fmt(q) : '-') : 'No entra', W - M, y, { align: 'right' });
+      y += 5.4;
+    }
+    font(7.5, 'normal', MUTED);
+    ensure(6);
+    doc.text(`Incluye ${Math.round(measure.margin * 100)}% de margen por solapes y desperdicio; cada sector se redondea hacia arriba a 0,5 m².`, M, y + 1);
+    y += 1;
+
+    // Foto aérea encuadrada en la propiedad
+    if (aerial) {
+      y += 8;
+      // Entra en lo que queda de la hoja; si queda muy poco, va en una hoja nueva
+      if (BOTTOM - y - 12 < 60) y = newPage();
+      const ih = Math.min(boxW * (aerial.height / aerial.width), 110, BOTTOM - y - 12);
+      const iw2 = ih * (aerial.width / aerial.height);
+      label('FOTO AÉREA', M, y);
+      y += 3;
+      doc.addImage(aerial.image, 'JPEG', M + (boxW - iw2) / 2, y, iw2, ih);
+      font(6.5, 'normal', MUTED);
+      doc.text(clean(aerial.attribution), M + (boxW - iw2) / 2, y + ih + 3.5);
+    }
+  }
 
   // ── Pie en todas las páginas ──
   const pages = doc.getNumberOfPages();

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { secureHtml } from './security.ts';
+import { GEOCODER_ORIGIN, MAP_IMAGE_ORIGINS } from '../src/presupuestos/medidor/geo.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -53,10 +54,11 @@ ${pages.map(page => `  <url><loc>${escape(new URL(page.path.slice(1), site.url).
 </urlset>
 `,
 );
-// Panel interno de presupuestos (con login): no se pre-renderiza ni va al sitemap; misma política de seguridad + Supabase.
+// Panel interno de presupuestos (con login): no se pre-renderiza ni va al sitemap; misma política de seguridad
+// + Supabase, el buscador de direcciones y las fotos aéreas del medidor de techos.
 const budgetsPath = path.join(dist, 'presupuestos', 'index.html');
 const supabase = JSON.parse(fs.readFileSync(path.join(root, 'src/presupuestos/supabase.json'), 'utf8'));
-fs.writeFileSync(budgetsPath, secureHtml(fs.readFileSync(budgetsPath, 'utf8'), [new URL(supabase.url).origin]));
+fs.writeFileSync(budgetsPath, secureHtml(fs.readFileSync(budgetsPath, 'utf8'), [new URL(supabase.url).origin, GEOCODER_ORIGIN], MAP_IMAGE_ORIGINS));
 console.log('✓ /presupuestos/ (panel interno, sin indexar)');
 
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /presupuestos/\nDisallow: /medidor/\n\nSitemap: ${site.url}sitemap.xml\n`);

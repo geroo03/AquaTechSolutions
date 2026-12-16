@@ -18,15 +18,18 @@ export function validateAnalytics(env: Record<string, string>) {
 }
 
 /** Se aplica al HTML final, después de Vite y del pre-render, para calcular los hashes exactos. */
-/** `connect`: orígenes HTTPS extra a los que la página puede llamar (el panel de presupuestos usa Supabase). */
-export function secureHtml(html: string, connect: string[] = []) {
+/**
+ * `connect`: orígenes HTTPS extra a los que la página puede llamar (el panel usa Supabase y el buscador de direcciones).
+ * `imageOrigins`: orígenes HTTPS extra de imágenes (las fotos aéreas y el mapa del medidor de techos).
+ */
+export function secureHtml(html: string, connect: string[] = [], imageOrigins: string[] = []) {
+  const valid = (origin: string, message: string) => {
+    if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(origin)) throw new Error(message);
+    return origin;
+  };
   const scripts = new Set(["'self'"]);
-  const connections = new Set(["'self'"]);
-  for (const origin of connect) {
-    if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(origin)) throw new Error('Origen de conexión inválido');
-    connections.add(origin);
-  }
-  const images = new Set(["'self'", 'data:']);
+  const connections = new Set(["'self'", ...connect.map(o => valid(o, 'Origen de conexión inválido'))]);
+  const images = new Set(["'self'", 'data:', ...imageOrigins.map(o => valid(o, 'Origen de imagen inválido'))]);
   let charsetEnd: number | undefined;
   const visit = (node: DefaultTreeAdapterMap['node']) => {
     if ('tagName' in node && node.tagName === 'meta' && node.attrs.some(attr => attr.name === 'charset' && attr.value.toLowerCase() === 'utf-8')) {
