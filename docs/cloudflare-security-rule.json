@@ -9,7 +9,7 @@
       "x-frame-options": { "operation": "set", "value": "DENY" },
       "x-content-type-options": { "operation": "set", "value": "nosniff" },
       "referrer-policy": { "operation": "set", "value": "strict-origin-when-cross-origin" },
-      "permissions-policy": { "operation": "set", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" }
+      "permissions-policy": { "operation": "set", "value": "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()" }
     }
   }
 }

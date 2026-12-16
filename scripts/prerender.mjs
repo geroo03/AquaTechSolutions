@@ -59,7 +59,7 @@ const supabase = JSON.parse(fs.readFileSync(path.join(root, 'src/presupuestos/su
 fs.writeFileSync(budgetsPath, secureHtml(fs.readFileSync(budgetsPath, 'utf8'), [new URL(supabase.url).origin]));
 console.log('✓ /presupuestos/ (panel interno, sin indexar)');
 
-fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /presupuestos/\n\nSitemap: ${site.url}sitemap.xml\n`);
+fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /presupuestos/\nDisallow: /medidor/\n\nSitemap: ${site.url}sitemap.xml\n`);
 
 fs.rmSync(path.join(root, 'dist-ssr'), { recursive: true, force: true });
 console.log(`✓ ${pages.length} páginas + sitemap.xml + robots.txt → ${site.url}`);

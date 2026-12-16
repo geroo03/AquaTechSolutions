@@ -29,7 +29,7 @@ En el panel del dominio: Rules → Transform Rules → Modify Response Header. C
 | X-Frame-Options | `DENY` |
 | X-Content-Type-Options | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` |
-| Permissions-Policy | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| Permissions-Policy | `camera=(self), microphone=(), geolocation=(self), payment=(), usb=()` |
 
 La CSP HTTP de esta regla impide que otros sitios incrusten la web. Se combina con la CSP completa de cada HTML; `frame-ancestors` no funciona en una etiqueta meta. No está activo hasta aplicar y verificar la regla en Cloudflare.
 

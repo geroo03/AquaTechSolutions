@@ -210,6 +210,26 @@ test('base caída: el login avisa que es el servidor y no la conexión', async (
 });
 
 test('robots.txt excluye el panel y el sitemap no lo lista', async ({ request }) => {
-  expect(await (await request.get('/robots.txt')).text()).toContain('Disallow: /presupuestos/');
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toContain('Disallow: /presupuestos/');
+  expect(robots).toContain('Disallow: /medidor/');
   expect(await (await request.get('/sitemap.xml')).text()).not.toContain('presupuestos');
+});
+
+// El medidor se suma a dist/medidor/ en el workflow (repo aparte). En local, solo si se compiló ahí.
+test('medidor de techos en /medidor/: abre, navega y no toca el resto del sitio', async ({ page, request }) => {
+  const res = await request.get('/medidor/');
+  test.skip(!res.ok() || !(await res.text()).includes('Medidor'), 'dist/medidor no está compilado');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/medidor/');
+  await expect(page).toHaveTitle(/Medidor/);
+  await page.goto('/medidor/#/configuracion');
+  await expect(page.getByRole('heading', { name: /Configuración/ }).first()).toBeVisible();
+  await expect(page.locator('img[alt="AquaTech Solutions"]:visible').first()).toHaveJSProperty('complete', true);
+  expect(await page.locator('img[alt="AquaTech Solutions"]:visible').first().evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  // El modo sin señal queda dentro de /medidor/
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker?.ready)?.scope ?? '');
+  expect(new URL(scope).pathname).toBe('/medidor/');
+  expect(errors).toEqual([]);
 });
