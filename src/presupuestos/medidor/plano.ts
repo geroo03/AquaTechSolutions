@@ -171,9 +171,10 @@ export async function planImage(measure: Measure, meta: PlanMeta): Promise<PlanI
   const b = bounds(shapes);
   const wm = Math.max(b.maxX - b.minX, 1);
   const hm = Math.max(b.maxY - b.minY, 1);
-  const scale = Math.min((area.w - 2 * pad) / wm, (area.h - 2 * pad) / hm, 220); // px por metro (tope: techos chicos no quedan gigantes)
+  const padBottom = pad + 70; // abajo va la escala gráfica: que no la pise la última cota
+  const scale = Math.min((area.w - 2 * pad) / wm, (area.h - pad - padBottom) / hm, 220); // px por metro (tope: techos chicos no quedan gigantes)
   const ox = area.x + (area.w - wm * scale) / 2;
-  const oy = area.y + (area.h - hm * scale) / 2;
+  const oy = area.y + pad + (area.h - pad - padBottom - hm * scale) / 2;
   const toPx = ([x, y]: Pt): Pt => [ox + (x - b.minX) * scale, oy + (b.maxY - y) * scale];
 
   // Grilla de 1, 2, 5 o 10 m
